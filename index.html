@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>팀 궁합 사주 계산기</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px;
+    background: linear-gradient(135deg,#1b1f3b,#2d2350);
+    font-family: 'Malgun Gothic','Apple SD Gothic Neo',sans-serif;
+    color: #eee; min-height: 100vh;
+  }
+  .container { max-width: 920px; margin: 0 auto; }
+  h1 { text-align:center; font-size: 26px; margin-bottom:4px; color:#f4d99b; }
+  .subtitle { text-align:center; color:#bdb4e0; font-size:13px; margin-bottom:24px; }
+  .card {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(244,217,155,0.25);
+    border-radius: 14px; padding: 18px 20px; margin-bottom: 18px;
+  }
+  .card h2 { margin:0 0 12px; font-size:16px; color:#f4d99b; }
+  .form-row { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+  .field { display:flex; flex-direction:column; gap:4px; font-size:12px; color:#cfc9ea; }
+  input, select {
+    background:#242150; border:1px solid #4a4380; color:#fff;
+    border-radius:8px; padding:8px 10px; font-size:14px;
+  }
+  input[type=text] { width:110px; }
+  button {
+    background:#f4d99b; color:#1b1f3b; border:none; border-radius:8px;
+    padding:9px 18px; font-weight:bold; cursor:pointer; font-size:14px;
+  }
+  button:hover { background:#ffe6ab; }
+  .remove-btn { background:#5a2a3a; color:#ffb3c1; padding:4px 10px; font-size:12px; border-radius:6px; }
+  .remove-btn:hover { background:#7a3a4e; }
+  table { width:100%; border-collapse: collapse; font-size:13px; }
+  th, td { padding:8px 6px; text-align:center; border-bottom:1px solid rgba(255,255,255,0.1); }
+  th { color:#f4d99b; font-weight:normal; }
+  .score-big { font-size:52px; font-weight:bold; text-align:center; color:#f4d99b; }
+  .grade { text-align:center; font-size:16px; margin-bottom:10px; color:#fff; }
+  .sub-scores { display:flex; justify-content:center; gap:30px; font-size:13px; color:#cfc9ea; margin-top:8px;}
+  .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; color:#1b1f3b; font-weight:bold; }
+  .bar-row { display:flex; align-items:center; gap:8px; margin-bottom:6px; font-size:12px; }
+  .bar-label { width:30px; }
+  .bar-bg { flex:1; background:rgba(255,255,255,0.08); border-radius:6px; height:14px; overflow:hidden; }
+  .bar-fill { height:100%; border-radius:6px; }
+  .empty { text-align:center; color:#9d94c4; padding:16px; font-size:13px; }
+  .note-list { font-size:12px; color:#cfc9ea; padding-left:18px; margin:6px 0 0; }
+  footer { text-align:center; font-size:11px; color:#8d84b0; margin-top:20px; }
+  .matrix-cell { border-radius:6px; padding:6px; font-weight:bold; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🔮 팀 궁합 사주 계산기</h1>
+  <div class="subtitle">팀원을 추가/삭제할 때마다 사주 기반 궁합 점수가 즉시 재계산됩니다</div>
+
+  <div class="card">
+    <h2>팀원 추가</h2>
+    <div class="form-row">
+      <div class="field">이름<input type="text" id="inName" placeholder="이름"></div>
+      <div class="field">성별
+        <select id="inGender"><option value="남">남</option><option value="여">여</option></select>
+      </div>
+      <div class="field">생년월일<input type="date" id="inDate"></div>
+      <div class="field">태어난 시간
+        <select id="inHour">
+          <option value="unknown">모름</option>
+          <script>
+            // hour options 0-23 filled by JS below to keep markup short
+          </script>
+        </select>
+      </div>
+      <button onclick="addMember()">+ 추가</button>
+    </div>
+  </div>
+
+  <div class="card" id="scoreCard">
+    <h2>팀 궁합 점수</h2>
+    <div id="scoreArea" class="empty">팀원을 2명 이상 추가하면 점수가 표시됩니다</div>
+  </div>
+
+  <div class="card">
+    <h2>팀원 목록 (사주팔자)</h2>
+    <div id="rosterArea" class="empty">아직 추가된 팀원이 없습니다</div>
+  </div>
+
+  <div class="card" id="matrixCard" style="display:none;">
+    <h2>1:1 궁합 매트릭스</h2>
+    <div id="matrixArea"></div>
+    <ul class="note-list" id="notesArea"></ul>
+  </div>
+
+  <div class="card" id="chartCard" style="display:none;">
+    <h2>팀 오행 분포</h2>
+    <div id="chartArea"></div>
+  </div>
+
+  <footer>전통 명리학(사주) 이론을 단순화한 참고용·재미용 계산기입니다. 절기 날짜는 근사값을 사용합니다.</footer>
+</div>
+
+<script>
+/* ---------- 60갑자 기본 데이터 ---------- */
+const STEMS = ['갑','을','병','정','무','기','경','신','임','계'];
+const STEM_H = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
+const BRANCHES = ['자','축','인','묘','진','사','오','미','신','유','술','해'];
+const BRANCH_H = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+const STEM_EL = ['목','목','화','화','토','토','금','금','수','수'];
+const BRANCH_EL = ['수','토','목','목','토','화','화','토','금','금','토','수'];
+const EL_COLOR = {목:'#4CAF50',화:'#E74C3C',토:'#C9A227',금:'#B0B3B8',수:'#4A6FE3'};
+const mod = (a,n) => ((a % n) + n) % n;
+
+function toJDN(y,m,d){
+  const a = Math.floor((14 - m) / 12);
+  const y2 = y + 4800 - a;
+  const m2 = m + 12*a - 3;
+  return d + Math.floor((153*m2+2)/5) + 365*y2 + Math.floor(y2/4) - Math.floor(y2/100) + Math.floor(y2/400) - 32045;
+}
+function getYearForSaju(y,m,d){ return (m<2 || (m===2 && d<4)) ? y-1 : y; }
+const MB_DAY = {1:6,2:4,3:6,4:5,5:6,6:6,7:7,8:8,9:8,10:8,11:7,12:7};
+const MB_AFTER = {1:12,2:1,3:2,4:3,5:4,6:5,7:6,8:7,9:8,10:9,11:10,12:11};
+const MB_BEFORE = {1:11,2:12,3:1,4:2,5:3,6:4,7:5,8:6,9:7,10:8,11:9,12:10};
+function getMonthNumber(m,d){ return d >= MB_DAY[m] ? MB_AFTER[m] : MB_BEFORE[m]; }
+
+function computePillars(y,m,d,hour){
+  const sy = getYearForSaju(y,m,d);
+  const yearGan = mod(sy-1984,10), yearZhi = mod(sy-1984,12);
+
+  const mn = getMonthNumber(m,d);
+  const monthZhi = mod(mn+1,12);
+  const startGanM = [2,4,6,8,0][mod(yearGan,5)];
+  const monthGan = mod(startGanM + (mn-1),10);
+
+  const jdn = toJDN(y,m,d);
+  const dayGan = mod(jdn+9,10), dayZhi = mod(jdn+1,12);
+
+  let hourP = null;
+  if(hour !== null){
+    const hourZhi = (hour>=23 || hour<1) ? 0 : Math.floor((hour+1)/2);
+    const startGanH = [0,2,4,6,8][mod(dayGan,5)];
+    const hourGan = mod(startGanH + hourZhi,10);
+    hourP = {gan:hourGan, zhi:hourZhi};
+  }
+  return { year:{gan:yearGan,zhi:yearZhi}, month:{gan:monthGan,zhi:monthZhi}, day:{gan:dayGan,zhi:dayZhi}, hour:hourP };
+}
+function pillarStr(p){ return p ? STEMS[p.gan]+BRANCHES[p.zhi]+'('+STEM_H[p.gan]+BRANCH_H[p.zhi]+')' : '미상'; }
+
+/* ---------- 궁합 로직 ---------- */
+const GENERATES = {목:'화',화:'토',토:'금',금:'수',수:'목'};
+const OVERCOMES = {목:'토',토:'수',수:'화',화:'금',금:'목'};
+function elRelation(a,b){
+  if(a===b) return 'same';
+  if(GENERATES[a]===b || GENERATES[b]===a) return 'generate';
+  if(OVERCOMES[a]===b || OVERCOMES[b]===a) return 'overcome';
+  return 'neutral';
+}
+const CLASH = [[0,6],[1,7],[2,8],[3,9],[4,10],[5,11]];
+const HARMONY = [[0,1],[2,11],[3,10],[4,9],[5,8],[6,7]];
+const TRIADS = [[2,6,10],[8,0,4],[5,9,1],[11,3,7]];
+const pairIn = (arr,a,b) => arr.some(p => (p[0]===a&&p[1]===b)||(p[0]===b&&p[1]===a));
+const sameTriad = (a,b) => TRIADS.some(g => g.includes(a) && g.includes(b));
+
+function pairScore(pa,pb){
+  const elA = STEM_EL[pa.pillars.day.gan], elB = STEM_EL[pb.pillars.day.gan];
+  const rel = elRelation(elA,elB);
+  let score = 50;
+  if(rel==='generate') score += 20;
+  else if(rel==='same') score += 5;
+  else if(rel==='overcome') score -= 15;
+
+  const zA = pa.pillars.day.zhi, zB = pb.pillars.day.zhi;
+  const notes = [];
+  if(pairIn(CLASH,zA,zB)){ score -= 20; notes.push('지지상충'); }
+  if(pairIn(HARMONY,zA,zB)){ score += 15; notes.push('육합'); }
+  if(sameTriad(zA,zB) && !pairIn(HARMONY,zA,zB)){ score += 10; notes.push('삼합기운'); }
+  score = Math.max(0, Math.min(100, score));
+  return { score, rel, notes };
+}
+function elementCounts(pillars){
+  const c = {목:0,화:0,토:0,금:0,수:0};
+  const list = [pillars.year,pillars.month,pillars.day];
+  if(pillars.hour) list.push(pillars.hour);
+  list.forEach(p => { c[STEM_EL[p.gan]]++; c[BRANCH_EL[p.zhi]]++; });
+  return c;
+}
+
+/* ---------- 상태 관리 ---------- */
+let members = JSON.parse(localStorage.getItem('sajuTeamMembers') || '[]');
+
+function save(){ localStorage.setItem('sajuTeamMembers', JSON.stringify(members)); }
+
+function addMember(){
+  const name = document.getElementById('inName').value.trim();
+  const gender = document.getElementById('inGender').value;
+  const dateVal = document.getElementById('inDate').value;
+  const hourVal = document.getElementById('inHour').value;
+  if(!name || !dateVal){ alert('이름과 생년월일을 입력해주세요.'); return; }
+  const [y,m,d] = dateVal.split('-').map(Number);
+  const hour = hourVal === 'unknown' ? null : Number(hourVal);
+  const pillars = computePillars(y,m,d,hour);
+  members.push({ id: Date.now()+Math.random(), name, gender, y, m, d, hour, pillars });
+  save();
+  document.getElementById('inName').value = '';
+  document.getElementById('inDate').value = '';
+  document.getElementById('inHour').value = 'unknown';
+  render();
+}
+function removeMember(id){
+  members = members.filter(mem => mem.id !== id);
+  save();
+  render();
+}
+
+/* ---------- 렌더링 ---------- */
+function render(){
+  renderRoster();
+  renderScore();
+  renderMatrix();
+  renderChart();
+}
+function renderRoster(){
+  const area = document.getElementById('rosterArea');
+  if(members.length === 0){ area.innerHTML = '<div class="empty">아직 추가된 팀원이 없습니다</div>'; return; }
+  let html = '<table><tr><th>이름</th><th>성별</th><th>생년월일(시)</th><th>년주</th><th>월주</th><th>일주</th><th>시주</th><th>일간오행</th><th></th></tr>';
+  members.forEach(mem => {
+    const el = STEM_EL[mem.pillars.day.gan];
+    html += `<tr>
+      <td>${mem.name}</td><td>${mem.gender}</td>
+      <td>${mem.y}-${String(mem.m).padStart(2,'0')}-${String(mem.d).padStart(2,'0')} ${mem.hour===null?'':String(mem.hour).padStart(2,'0')+'시'}</td>
+      <td>${pillarStr(mem.pillars.year)}</td><td>${pillarStr(mem.pillars.month)}</td>
+      <td>${pillarStr(mem.pillars.day)}</td><td>${pillarStr(mem.pillars.hour)}</td>
+      <td><span class="badge" style="background:${EL_COLOR[el]}">${el}</span></td>
+      <td><button class="remove-btn" onclick="removeMember(${mem.id})">삭제</button></td>
+    </tr>`;
+  });
+  html += '</table>';
+  area.innerHTML = html;
+}
+function renderScore(){
+  const area = document.getElementById('scoreArea');
+  if(members.length < 2){ area.innerHTML = '<div class="empty">팀원을 2명 이상 추가하면 점수가 표시됩니다</div>'; return; }
+
+  let pairTotal = 0, pairCount = 0;
+  for(let i=0;i<members.length;i++){
+    for(let j=i+1;j<members.length;j++){
+      pairTotal += pairScore(members[i],members[j]).score;
+      pairCount++;
+    }
+  }
+  const avgPair = pairTotal / pairCount;
+
+  const totalCounts = {목:0,화:0,토:0,금:0,수:0};
+  members.forEach(mem => {
+    const c = elementCounts(mem.pillars);
+    for(const k in c) totalCounts[k] += c[k];
+  });
+  const total = Object.values(totalCounts).reduce((a,b)=>a+b,0);
+  const expected = total/5;
+  const deviation = Object.values(totalCounts).reduce((s,v)=>s+Math.abs(v-expected),0);
+  const balanceScore = Math.max(0, Math.min(100, Math.round(100 - (deviation/total)*150)));
+
+  const overall = Math.round(avgPair*0.65 + balanceScore*0.35);
+  let grade;
+  if(overall>=85) grade = '✨ 찰떡궁합 팀';
+  else if(overall>=70) grade = '👍 좋은 케미의 팀';
+  else if(overall>=55) grade = '🙂 무난한 조합';
+  else if(overall>=40) grade = '⚠️ 보완이 필요한 조합';
+  else grade = '🌩️ 마찰이 예상되는 조합';
+
+  area.innerHTML = `
+    <div class="score-big">${overall}</div>
+    <div class="grade">${grade}</div>
+    <div class="sub-scores">
+      <div>평균 1:1 궁합: <b>${Math.round(avgPair)}</b></div>
+      <div>오행 밸런스: <b>${balanceScore}</b></div>
+    </div>`;
+}
+function renderMatrix(){
+  const card = document.getElementById('matrixCard');
+  if(members.length < 2){ card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  const area = document.getElementById('matrixArea');
+  let html = '<table><tr><th></th>' + members.map(mem => `<th>${mem.name}</th>`).join('') + '</tr>';
+  const notes = [];
+  members.forEach((a,i) => {
+    html += `<tr><th>${a.name}</th>`;
+    members.forEach((b,j) => {
+      if(i===j){ html += '<td>-</td>'; return; }
+      const r = pairScore(a,b);
+      const color = r.score>=70 ? '#2d6a4f' : r.score>=50 ? '#4a4380' : '#5a2a3a';
+      html += `<td><div class="matrix-cell" style="background:${color}">${r.score}</div></td>`;
+      if(i<j && r.notes.length){ notes.push(`${a.name} ↔ ${b.name}: ${r.notes.join(', ')}`); }
+    });
+    html += '</tr>';
+  });
+  html += '</table>';
+  area.innerHTML = html;
+  document.getElementById('notesArea').innerHTML = notes.length
+    ? notes.map(n => `<li>${n}</li>`).join('')
+    : '<li>특별한 상충/합 관계는 발견되지 않았습니다</li>';
+}
+function renderChart(){
+  const card = document.getElementById('chartCard');
+  if(members.length === 0){ card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  const totalCounts = {목:0,화:0,토:0,금:0,수:0};
+  members.forEach(mem => {
+    const c = elementCounts(mem.pillars);
+    for(const k in c) totalCounts[k] += c[k];
+  });
+  const max = Math.max(...Object.values(totalCounts),1);
+  let html = '';
+  for(const el of ['목','화','토','금','수']){
+    const pct = Math.round((totalCounts[el]/max)*100);
+    html += `<div class="bar-row"><div class="bar-label">${el}</div><div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${EL_COLOR[el]}"></div></div><div>${totalCounts[el]}</div></div>`;
+  }
+  document.getElementById('chartArea').innerHTML = html;
+}
+
+/* 시간 select 채우기 */
+(function fillHourOptions(){
+  const sel = document.getElementById('inHour');
+  for(let h=0;h<24;h++){
+    const opt = document.createElement('option');
+    opt.value = h; opt.textContent = String(h).padStart(2,'0')+'시';
+    sel.appendChild(opt);
+  }
+})();
+
+render();
+</script>
+</body>
+</html>
